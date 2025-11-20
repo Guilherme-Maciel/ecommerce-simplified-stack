@@ -1,0 +1,154 @@
+services:
+  webapi:                                                                                                                   
+    image: gu1guizo/tcc.orders_api                                                                                             
+    ports:                                                                                                                    
+      - "8080:8080"                                                                                                         
+    environment:                                                                                                              
+      - ASPNETCORE_ENVIRONMENT=Development                                                                                    
+      - ConnectionStrings__EventStoreDb=Host=postgresdb;Port=5432;Database=pedido_events;Username=postgres;Password=postgres
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=guest
+      - RabbitMq__Password=guest
+      - MongoDb__DatabaseName=Ecommerce
+      - MongoDb__ConnectionString=mongodb://root:root@mongodb:27017/?authSource=admin&maxPoolSize=200000
+    depends_on:
+      - postgresdb
+      - rabbitmq
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2' 
+          memory: 4G
+
+  order_projection_worker:                                                                                                                   
+    image: gu1guizo/tcc.orders_projection_worker                                                                                                                                                                                                 
+    environment:                                                                                                              
+      - ASPNETCORE_ENVIRONMENT=Development                                                                                    
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=guest
+      - RabbitMq__Password=guest
+      - RabbitMq__QueueName=q.order_projection
+      - MongoDb__DatabaseName=Ecommerce
+      - MongoDb__ConnectionString=mongodb://root:root@mongodb:27017/?authSource=admin&maxPoolSize=200
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2' 
+          memory: 2048M 
+
+  order_customer_worker:                                                                                                                   
+    image: gu1guizo/tcc.orders_customerdash_worker                                                                                                                                                                                               
+    environment:                                                                                                              
+      - ASPNETCORE_ENVIRONMENT=Development                                                                                    
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=guest
+      - RabbitMq__Password=guest
+      - RabbitMq__QueueName=q.customer_dashboard
+      - MongoDb__DatabaseName=Ecommerce
+      - MongoDb__ConnectionString=mongodb://root:root@mongodb:27017/?authSource=admin&maxPoolSize=200
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1' 
+          memory: 256M 
+
+  order_company_worker:                                                                                                                   
+    image: gu1guizo/tcc.orders_companydash_worker                                                                                                                                                                                             
+    environment:                                                                                                              
+      - ASPNETCORE_ENVIRONMENT=Development                                                                                    
+      - RabbitMq__HostName=rabbitmq
+      - RabbitMq__UserName=guest
+      - RabbitMq__Password=guest
+      - RabbitMq__QueueName=q.company_dashboard
+      - MongoDb__DatabaseName=Ecommerce
+      - MongoDb__ConnectionString=mongodb://root:root@mongodb:27017/?authSource=admin&maxPoolSize=200
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '0.1' 
+          memory: 256M 
+
+  mongodb:
+    image: mongo:latest
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=root
+      - MONGO_INITDB_DATABASE=Ecommerce
+    volumes:
+      - ./init-mongo.js:/docker-entrypoint-initdb.d/init-mongo.js:ro
+      - mongo-data:/data/db
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2' 
+          memory: 2048M 
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine 
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - ./rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq-definitions.json:/etc/rabbitmq/definitions.json:ro
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2' 
+          memory: 2048M 
+
+  postgresdb:
+    image: postgres:15-alpine
+    command: -c 'max_connections=2000'
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=pedido_events
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: '2' 
+          memory: 2048M 
+
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  mongo-data:
+    driver: local
+  rabbitmq-data:
+    driver: local
+  postgres-data:
+    driver: local
